@@ -7,6 +7,9 @@ import { MatchScore } from "./match-score";
 import { stageLabels, type Application, type Stage } from "./model";
 
 type RecordEvent = { stage: Stage; at: string; note?: string };
+/** Recorded non-stage entries (e.g. project questions), merged into the timeline by date. */
+export type RecordNote = { id: string; title: string; at: string; note?: string };
+type Section = { value: string; label: string; content: ReactNode };
 const dateFormat = new Intl.DateTimeFormat("pl-PL", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -21,6 +24,11 @@ export function ApplicationRecord({
   statusRef,
   children,
   footer,
+  answerFooter,
+  extraSections = [],
+  extraHistory = [],
+  tab,
+  onTabChange,
 }: {
   application: Pick<
     Application,
@@ -32,11 +40,31 @@ export function ApplicationRecord({
   statusRef?: Ref<HTMLSpanElement>;
   children?: ReactNode;
   footer?: ReactNode;
+  /** Optional action rendered under the submitted answer, inside the Answer panel. */
+  answerFooter?: ReactNode;
+  extraSections?: Section[];
+  extraHistory?: RecordNote[];
+  tab?: string;
+  onTabChange?: (value: string) => void;
 }) {
   const candidate = audience === "candidate";
   const title = candidate ? application.jobTitle : application.candidateName;
   const context = candidate ? application.candidateName : application.jobTitle;
   const submitted = history[0];
+  const timeline = [
+    ...history.map((event, index) => ({
+      id: `${index}-${event.at}`,
+      title: stageLabels[event.stage],
+      dateTime: event.at,
+      content: event.note || undefined,
+    })),
+    ...extraHistory.map((item) => ({
+      id: item.id,
+      title: item.title,
+      dateTime: item.at,
+      content: item.note || undefined,
+    })),
+  ].sort((a, b) => Date.parse(a.dateTime) - Date.parse(b.dateTime));
   return (
     <article className="recruiting-record">
       <header className="recruiting-header">
@@ -75,6 +103,7 @@ export function ApplicationRecord({
                 <>
                   <h3>Przesłana aplikacja</h3>
                   <p>{application.answer}</p>
+                  {answerFooter}
                 </>
               ),
             },
@@ -93,7 +122,10 @@ export function ApplicationRecord({
                 </>
               ),
             },
+            ...extraSections,
           ]}
+          value={tab}
+          onValueChange={onTabChange}
           footer={footer}
         >
           {children}
@@ -101,14 +133,7 @@ export function ApplicationRecord({
         <aside className="recruiting-margin" aria-label="Historia i podsumowanie">
           <section aria-labelledby="process-heading">
             <h2 id="process-heading">Historia procesu</h2>
-            <ProcessTimeline
-              items={history.map((event, index) => ({
-                id: `${index}-${event.at}`,
-                title: stageLabels[event.stage],
-                dateTime: event.at,
-                content: event.note || undefined,
-              }))}
-            />
+            <ProcessTimeline items={timeline} />
           </section>
           <section className="record-summary" aria-labelledby="summary-heading">
             <h2 id="summary-heading">Podsumowanie</h2>

@@ -18,6 +18,7 @@ import { BrandMark } from "@/features/public/brand-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { currentPerson } from "./model";
 import { usePrototype } from "./store";
+import { ActionMarker, candidateAwaitsAnswer } from "./project-inquiry";
 import { cn } from "@/lib/utils";
 const navigation = [
   { to: "/oferty", label: "Oferty" },
@@ -69,6 +70,11 @@ const employerNav = [
 export function Shell() {
   const { state, issue, error, clearError } = usePrototype();
   const person = currentPerson(state);
+  const pendingQuestions =
+    person?.role === "candidate"
+      ? state.applications.filter((x) => x.candidateId === person.id && candidateAwaitsAnswer(x))
+          .length
+      : 0;
   const { pathname } = useLocation();
   const workspace = pathname.startsWith("/app") && person;
   const [menuAt, setMenuAt] = useState<string | null>(null);
@@ -168,6 +174,12 @@ export function Shell() {
                 >
                   <Icon className="size-4" />
                   {label}
+                  {to === "/app/aplikacje" && pendingQuestions > 0 && (
+                    <ActionMarker
+                      count={pendingQuestions}
+                      label={`(pytania do odpowiedzi: ${pendingQuestions})`}
+                    />
+                  )}
                 </NavLink>
               ))}
               <NavLink

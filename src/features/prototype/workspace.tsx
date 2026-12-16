@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { CheckCircle2, FileText } from "lucide-react";
 import { ConfettiBurst, type ConfettiOrigin } from "@/components/confetti-burst";
 import { BackLink } from "@/components/back-link";
+import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +16,7 @@ import { PageTitle, Empty, NotFound, Notice } from "./shell";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { RecruitingApplication } from "./recruiting-application";
+import { ActionMarker, candidateAwaitsAnswer, inquiryTag } from "./project-inquiry";
 import { CandidateApplication } from "./candidate-application";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -104,7 +106,9 @@ export function WorkspaceHome() {
   return (
     <>
       <PageTitle>Witaj, {person.name.split(" ")[0]}</PageTitle>
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div
+        className={cn("grid gap-5", candidate ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3")}
+      >
         {[
           ["Aplikacje", applications.length],
           [
@@ -118,6 +122,14 @@ export function WorkspaceHome() {
             applications.filter((x) => !["rejected", "withdrawn", "hired"].includes(x.stage))
               .length,
           ],
+          ...(candidate
+            ? [
+                [
+                  "Pytania do odpowiedzi",
+                  applications.filter((x) => candidateAwaitsAnswer(x)).length,
+                ],
+              ]
+            : []),
         ].map(([label, value]) => (
           <div className="prototype-panel" key={label}>
             <p className="text-muted-foreground">{label}</p>
@@ -451,6 +463,12 @@ export function ApplicationsPage({ employer = false }: { employer?: boolean }) {
                       : state.companies.find((x) => x.id === a.companyId)?.name}
                   </p>
                   <p>{stageLabels[a.stage]}</p>
+                  {inquiryTag(a, employer ? "employer" : "candidate") && (
+                    <p className="inquiry-tag">
+                      {!employer && <ActionMarker label="Nowa akcja: " />}
+                      {inquiryTag(a, employer ? "employer" : "candidate")}
+                    </p>
+                  )}
                 </div>
                 <MatchScore score={a.score} />
               </div>

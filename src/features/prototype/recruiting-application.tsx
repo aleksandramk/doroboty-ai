@@ -3,6 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ApplicationRecord } from "./application-record";
 import { nextStages, stageLabels, type Application } from "./model";
+import {
+  EmployerQuestionsPanel,
+  QUESTIONS_TAB,
+  canAskAboutProject,
+  employerAwaitsDecision,
+  inquiryHistory,
+  questionsTabLabel,
+} from "./project-inquiry";
 import { usePrototype } from "./store";
 
 export function RecruitingApplication({ application }: { application: Application }) {
@@ -11,8 +19,23 @@ export function RecruitingApplication({ application }: { application: Applicatio
   const [announcement, setAnnouncement] = useState("");
   const statusRef = useRef<HTMLSpanElement>(null);
   const pendingFocus = useRef(false);
+  const questionsHeading = useRef<HTMLHeadingElement>(null);
+  const focusQuestions = useRef(false);
+  const [reason, setReason] = useState("");
+  const [tab, setTab] = useState(() =>
+    employerAwaitsDecision(application) ? QUESTIONS_TAB : "answer",
+  );
   const company = state.companies.find((item) => item.id === application.companyId);
+  const companyName = company?.name ?? "";
   const availableStages = nextStages[application.stage];
+  const activeTab = tab;
+
+  useLayoutEffect(() => {
+    if (focusQuestions.current && activeTab === QUESTIONS_TAB) {
+      questionsHeading.current?.focus();
+      focusQuestions.current = false;
+    }
+  }, [activeTab]);
 
   useLayoutEffect(() => {
     if (pendingFocus.current) {
@@ -25,10 +48,47 @@ export function RecruitingApplication({ application }: { application: Applicatio
     <>
       <ApplicationRecord
         application={application}
-        companyName={company?.name ?? ""}
+        companyName={companyName}
         audience="employer"
         history={application.events}
+        extraHistory={inquiryHistory(application, "employer")}
         statusRef={statusRef}
+        tab={activeTab}
+        onTabChange={setTab}
+        answerFooter={
+          canAskAboutProject(application) ? (
+            <div className="record-actions">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  focusQuestions.current = true;
+                  setTab(QUESTIONS_TAB);
+                }}
+              >
+                Dopytaj o projekt
+              </Button>
+            </div>
+          ) : undefined
+        }
+        extraSections={[
+          {
+            value: QUESTIONS_TAB,
+            label: questionsTabLabel(application, "employer"),
+            content: (
+              <EmployerQuestionsPanel
+                application={application}
+                companyName={companyName}
+                reason={reason}
+                onReasonChange={setReason}
+                headingRef={questionsHeading}
+                onStageChanged={(message) => {
+                  setAnnouncement(message);
+                  pendingFocus.current = true;
+                }}
+              />
+            ),
+          },
+        ]}
         footer={
           availableStages.length > 0 ? (
             <>
