@@ -16,6 +16,10 @@ src/features/prototype owns model/storage/state and page compositions. src/featu
 
 LocalStorage is origin-specific. Reload preserves state; another browser/device/port starts separately. Open tabs of one browser adopt each other's saves and start every change from the newest one; each keeps its own selected person until reload. For the same record the later save wins. Hash links reference records in the receiving browser, not transferred records.
 
+## Usage analytics
+
+src/features/analytics starts PostHog after the app renders, only when the build has a project token and host. Its privacy filter is the last step before sending. The library is loaded separately; without configuration it is never loaded and no request is made. See FEATURES.md SYS-03 and docs/tasks/posthog-analytics.md.
+
 ## Evidence and distribution
 
 The baseline historical CSV and JSON are separate from interactive state. Future evidence must arrive in a separately reviewed package. package:participant copies only explicit allowed files/directories, including the complete docs/design-system guide/kit, and omits docs/source, historical task notes, agent run history and .git. A packet verifier checks the baseline data; packaging also verifies a pristine file/hash manifest. Ordinary checks permit participants to edit code and generate build/test output without invalidating a distribution fingerprint. Instructor repository history is never participant-safe.

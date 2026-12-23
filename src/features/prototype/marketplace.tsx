@@ -86,7 +86,10 @@ function LocalMap({ jobs }: { jobs: JobWithCompany[] }) {
         <ul className="mt-5 space-y-3">
           {jobs.map((x) => (
             <li key={x.id}>
-              <Link className="text-[var(--gui-link)] underline" to={`/oferty/${x.slug}`}>
+              <Link
+                className="ph-sensitive text-[var(--gui-link)] underline"
+                to={`/oferty/${x.slug}`}
+              >
                 {x.title} · {x.company.name}
               </Link>
             </li>
@@ -177,7 +180,7 @@ export function JobsPage() {
             className="pp-search-form"
             onSubmit={search}
           >
-            <label className="pp-search-field">
+            <label className="pp-search-field ph-no-capture">
               <span>
                 <Search className="pp-icon" />
               </span>
@@ -190,7 +193,7 @@ export function JobsPage() {
                 placeholder="Stanowisko, firma lub słowo kluczowe"
               />
             </label>
-            <label className="pp-location-field">
+            <label className="pp-location-field ph-no-capture">
               <span>
                 <MapPin className="pp-icon" />
               </span>
@@ -280,7 +283,7 @@ export function JobsPage() {
                 .filter(([k, v]) => k !== "page" && v)
                 .map(([key, value]) => (
                   <button
-                    className="pp-filter-chip"
+                    className="pp-filter-chip ph-sensitive"
                     key={key}
                     aria-label={`Usuń filtr: ${value}`}
                     ref={(element) => {
@@ -364,7 +367,10 @@ export function JobPage() {
           <div className="pp-offer-identity">
             <CompanyLogo company={job.company} />
             <div>
-              <Link className="pp-offer-company-link" to={`/firmy/${job.company.slug}`}>
+              <Link
+                className="pp-offer-company-link ph-sensitive"
+                to={`/firmy/${job.company.slug}`}
+              >
                 {job.company.name}
                 <ArrowUpRight className="pp-icon" />
               </Link>

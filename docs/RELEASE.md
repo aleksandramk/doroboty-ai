@@ -1,6 +1,6 @@
 # Publikacja demo i pierwsza pomoc
 
-Instrukcja dla osoby prowadzącej demo. Nie wymaga znajomości programowania. Demo to gotowe pliki strony: nie ma serwera, bazy, kont ani kluczy do ustawienia.
+Instrukcja dla osoby prowadzącej demo. Nie wymaga znajomości programowania. Demo to gotowe pliki strony: nie ma serwera, bazy ani kont. Jedyne ustawienia to dwie wartości statystyk PostHog (punkt 3).
 
 Status: demo jest opublikowane w Vercelu od 2026-12-23: <https://doroboty-ai-fawn.vercel.app>. Powrót do poprzedniej wersji nie był ćwiczony.
 
@@ -28,6 +28,10 @@ Jeśli demo promuje firmę lub płatny produkt, nie zakładaj, że darmowy plan 
 Folder jest połączony z projektem w Vercelu (katalog `.vercel`, poza Gitem). Zmiany na GitHubie nie publikują się same. Aby opublikować nową wersję, poproś agenta albo uruchom kolejno w folderze projektu:
 
 ```bash
+npx vercel@latest pull --yes --environment=production --scope alemak
+```
+
+```bash
 npx vercel@latest build --prod --scope alemak
 ```
 
@@ -35,14 +39,27 @@ npx vercel@latest build --prod --scope alemak
 npx vercel@latest deploy --prebuilt --prod --scope alemak
 ```
 
+`pull` pobiera ustawienia z Vercela na komputer. Bez tego kroku strona może powstać bez statystyk.
+
 `--prebuilt` wysyła tylko gotową stronę. Nie pomijaj tej opcji: bez niej do Vercela trafi kod źródłowy razem z `docs/`.
+
+### Statystyki PostHog
+
+W Vercelu: projekt `doroboty-ai` → Settings → Environment Variables. Obie wartości ustaw tylko dla **Production** i nie oznaczaj ich jako „Sensitive”, bo wtedy `pull` nie pobierze ich na komputer.
+
+| Nazwa                        | Wartość                                                               |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `VITE_POSTHOG_PROJECT_TOKEN` | token projektu DoRoboty.ai z ustawień PostHoga, zaczyna się od `phc_` |
+| `VITE_POSTHOG_HOST`          | `https://eu.i.posthog.com`                                            |
+
+Token projektu jest jawny i trafia do plików strony. Nie wklejaj tu klucza osobistego (`phx_`). Zmiana wartości działa dopiero po nowej publikacji. Aby wyłączyć statystyki, usuń obie wartości i opublikuj stronę ponownie.
 
 ### Inna możliwość: automatycznie z GitHuba
 
 - **Vercel:** New Project → wybierz repozytorium → sprawdź ustawienia → Deploy.
 - **Netlify:** Add new project → Import a Git repository → wybierz GitHub i repozytorium → sprawdź ustawienia → Publish.
 
-Ustawienia w obu usługach: polecenie budowania `npm run build`, katalog z wynikiem `dist`, Node.js 24, brak zmiennych środowiskowych.
+Ustawienia w obu usługach: polecenie budowania `npm run build`, katalog z wynikiem `dist`, Node.js 24. Zmienne środowiskowe: tylko dwie wartości statystyk PostHog opisane wyżej.
 
 Repozytorium zawiera materiały instruktora w `docs/`. Nie trafiają one na stronę, bo publikowany jest tylko `dist`. Nie zmieniaj tego katalogu na główny.
 
@@ -57,6 +74,7 @@ Użyj okna prywatnego i wyłącznie przykładowych osób.
 5. Zmień osobę na Karolinę Wiśniewską, otwórz „Kandydaci” i zmień etap Anny.
 6. Otwórz CV Anny (PDF).
 7. Powtórz kroki 1–2 na telefonie.
+8. Bez blokady reklam kliknij „Zobacz oferty” na stronie głównej. Po kilku minutach w PostHogu, w Activity, widać kliknięcie i otwarcie strony `/oferty`.
 
 **Wycofaj wersję**, jeśli strona się nie otwiera, brakuje paska „Demo”, aplikacja znika po odświeżeniu albo widać ekran „Coś poszło nie tak”.
 
@@ -84,7 +102,7 @@ Reaguje osoba prowadząca projekt.
 
 - Vercel domyślnie wysyła e-mail o nieudanej publikacji. W Netlify trzeba to włączyć w powiadomieniach projektu.
 - Żadne z tych powiadomień nie sprawdza, czy strona działa. Potrzebny jest osobny monitoring adresu, który wysyła e-mail. Ustaw go po publikacji i wyślij próbne powiadomienie.
-- Błędów w przeglądarkach odwiedzających nikt nie zbiera. Widzą oni ekran „Coś poszło nie tak”.
+- Błędów w przeglądarkach odwiedzających nikt nie zbiera; PostHog zapisuje tylko otwarcia stron i kliknięcia. Widzą oni ekran „Coś poszło nie tak”.
 
 ## Historia publikacji
 
