@@ -33,6 +33,15 @@ export function Notice({ children }: { children: ReactNode }) {
     </div>
   );
 }
+/** Persistent disclosure: visitors must not mistake the synthetic scenario for a live job board. */
+function DemoBar() {
+  return (
+    <aside className="demo-bar" aria-label="Informacja o demo">
+      <strong>Demo:</strong> oferty, firmy i osoby są przykładowe. Nie wpisuj prawdziwych danych.{" "}
+      <Link to="/polityka-prywatnosci">Jak działa demo</Link>
+    </aside>
+  );
+}
 export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="page-heading">
@@ -199,6 +208,7 @@ export function Shell() {
             </nav>
           </aside>
           <div className="workspace">
+            <DemoBar />
             <div className="topbar">
               <span>
                 {person.role === "candidate"
@@ -216,6 +226,7 @@ export function Shell() {
         </div>
       ) : (
         <>
+          <DemoBar />
           <header className="bg-background/95 shadow-[var(--gui-divider-bottom-shadow)] backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-5 lg:px-8">
               <Link

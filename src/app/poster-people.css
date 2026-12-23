@@ -114,6 +114,17 @@ footer {
 .field > span:first-child {
   font-weight: 600;
 }
+.demo-bar {
+  padding: 8px 20px;
+  background: #ffe0f7;
+  border-bottom: 1px solid var(--foreground);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+.demo-bar a {
+  text-decoration: underline;
+}
 .prototype-notice {
   background: #ffe0f7;
   border: 1px solid var(--foreground);

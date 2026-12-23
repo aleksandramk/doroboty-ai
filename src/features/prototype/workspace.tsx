@@ -193,6 +193,7 @@ export function ProfilePage({ preview = false }: { preview?: boolean }) {
         </div>
       ) : (
         <form onSubmit={save} className="prototype-panel prototype-form">
+          <p>To demo. Zostaw przykładowe dane lub wpisz zmyślone, nie podawaj prawdziwych.</p>
           <Field label="Imię i nazwisko">
             <Input name="name" required maxLength={200} defaultValue={person.name} />
           </Field>
@@ -413,7 +414,8 @@ export function ApplyPage() {
               {submitted ? "Wysłano aplikację. Otwieramy listę Twoich aplikacji." : message}
             </p>
             <p className="application-help">
-              Prototyp: aplikacja zostaje w tym przeglądarkowym scenariuszu.
+              Demo: aplikacja zostaje w tej przeglądarce i nie trafia do żadnej firmy. Nie wpisuj
+              prawdziwych danych.
             </p>
           </div>
         </form>

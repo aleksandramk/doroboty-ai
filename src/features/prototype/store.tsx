@@ -1,6 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { initialState, transition, type Action, type State } from "./model";
-import { parseState, readState, saveState, type StoragePort } from "./storage";
+import {
+  adoptSaved,
+  parseState,
+  readState,
+  saveState,
+  STORAGE_KEY,
+  UNREADABLE_SAVE,
+  type StoragePort,
+} from "./storage";
 function browserStorage(): StoragePort | null {
   try {
     return window.localStorage;
@@ -14,23 +22,53 @@ function useStore() {
   const [issue, setIssue] = useState(loaded.issue);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(loaded.blocked);
+  const [original, setOriginal] = useState(loaded.original);
   const latest = useRef(state);
+  /** The stored save is unreadable: keep it untouched until an explicit import or reset. */
+  const protectedSave = useRef(loaded.blocked);
+  /** Memory holds changes that failed to save, so storage must not replace it. */
+  const unsaved = useRef(false);
   function commit(next: State, replace = false) {
     latest.current = next;
     setState(next);
     setError("");
-    if (blocked && !replace) return;
+    if (protectedSave.current && !replace) return;
     try {
       saveState(browserStorage(), next);
+      unsaved.current = false;
       setIssue("");
-      if (replace) setBlocked(false);
+      if (replace) {
+        protectedSave.current = false;
+        setBlocked(false);
+      }
     } catch (e) {
+      unsaved.current = true;
       setIssue((e as Error).message);
+    }
+  }
+  /** Starts every change from the newest save, so another tab's changes are never overwritten. */
+  function newestState() {
+    if (protectedSave.current || unsaved.current) return latest.current;
+    let raw: string | null = null;
+    try {
+      raw = browserStorage()?.getItem(STORAGE_KEY) ?? null;
+    } catch {
+      return latest.current;
+    }
+    if (raw === null) return latest.current;
+    try {
+      return adoptSaved(raw, latest.current);
+    } catch {
+      protectedSave.current = true;
+      setBlocked(true);
+      setOriginal(raw);
+      setIssue(UNREADABLE_SAVE);
+      return latest.current;
     }
   }
   function run(action: Action) {
     try {
-      commit(transition(latest.current, action));
+      commit(transition(newestState(), action));
       return true;
     } catch (e) {
       setError(
@@ -52,6 +90,20 @@ function useStore() {
     }
   }
   useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== STORAGE_KEY || event.newValue === null) return;
+      if (protectedSave.current || unsaved.current) return;
+      try {
+        latest.current = adoptSaved(event.newValue, latest.current);
+        setState(latest.current);
+      } catch {
+        // Unreadable saves are protected and reported on the next change.
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  useEffect(() => {
     document.documentElement.classList.remove("dark");
   }, []);
   return {
@@ -59,7 +111,7 @@ function useStore() {
     issue,
     error,
     blocked,
-    original: loaded.original,
+    original,
     run,
     importState,
     clearError: () => setError(""),

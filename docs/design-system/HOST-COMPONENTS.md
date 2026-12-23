@@ -54,6 +54,10 @@ The portal renders 30 deterministic particles in the existing pink/yellow/ink pa
 
 The application owns success semantics: run the existing submit operation first, guard against repeats, show “Wysłano!” and disable editing/actions briefly, then redirect after 900ms. One live status region carries draft/success messages; animation is never the only confirmation. Errors, draft saves and existing-record visits do not celebrate. The owner skips decoration and delay with reduced motion; CSS also hides an active burst if that preference changes. Clear the redirect timer when leaving the page. Do not attach this behavior to generic Button clicks, infer persistence success beyond the local operation, or add a remote asset/dependency.
 
+## DemoBar and CrashScreen
+
+DemoBar in [shell.tsx](../../src/features/prototype/shell.tsx) is a static host extension without a reference variant: light fact pink, one ink contour, body type and an underlined link. It appears once per screen, above the public header or inside the workspace column. It is not a status message or a dismissible promotion. [CrashScreen](../../src/features/prototype/crash-screen.tsx) follows C17 recovery anatomy with existing Button variants.
+
 ## Style ownership
 
 | Owner                                                | Scope                                                                         |

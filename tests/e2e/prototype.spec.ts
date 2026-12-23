@@ -1225,3 +1225,81 @@ test("project questions: expired deadline differs from decline and long question
   await seed(page, later, "/#/app/aplikacje/application-example");
   await expect(page.getByRole("tab", { name: /Pytania/ })).toHaveCount(0);
 });
+
+test("two open tabs keep each other's changes and their own person", async ({ page, context }) => {
+  await choose(page, "Karolina Wiśniewska");
+  const candidate = await context.newPage();
+  await candidate.goto("/#/oferty");
+  await application(candidate);
+  await expect(candidate).toHaveURL(/#\/app\/aplikacje/);
+  await page.goto("/#/app/kandydaci");
+  await expect(page.getByRole("link", { name: "Anna Kowalska" })).toBeVisible();
+  await expect(page.locator(".workspace-label")).toContainText("Karolina Wiśniewska");
+  await page.goto("/#/app/organizacja");
+  await page.getByLabel("Nazwa").first().fill("BrightLabs Demo");
+  await page.getByRole("button", { name: /Zapisz/ }).click();
+  await candidate.goto("/#/oferty/staff-ai-engineer");
+  await candidate
+    .getByRole("button", { name: /Zapisz ofertę/ })
+    .first()
+    .click();
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), STORAGE_KEY);
+  expect(saved.saved).toHaveLength(1);
+  expect(saved.applications).toHaveLength(2);
+  expect(saved.companies.map((x: { name: string }) => x.name)).toContain("BrightLabs Demo");
+});
+test("an unreadable save written by another tab is never overwritten", async ({ page }) => {
+  await choose(page, "Anna Kowalska");
+  await page.evaluate((key) => localStorage.setItem(key, '{"version":999}'), STORAGE_KEY);
+  await page.goto("/#/oferty/ai-product-manager");
+  await page
+    .getByRole("button", { name: /Zapisz ofertę/ })
+    .first()
+    .click();
+  await expect(page.getByText("nie zostaną nadpisane")).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBe(
+    '{"version":999}',
+  );
+});
+test("a render failure shows recovery instead of a blank page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await choose(page, "Anna Kowalska");
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("probe") !== "off")
+      Date.prototype.getFullYear = () => {
+        throw new Error("probe");
+      };
+  });
+  await page.goto("/#/oferty");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Coś poszło nie tak" })).toBeVisible();
+  await page.screenshot({ path: "artifacts/crash-mobile.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations).toEqual([]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Pobierz dane" }).click();
+  expect((await download).suggestedFilename()).toBe("doroboty-zapis-do-odzyskania.txt");
+  await page.evaluate(() => sessionStorage.setItem("probe", "off"));
+  await page.getByRole("link", { name: "Ustawienia danych" }).click();
+  await expect(page.getByRole("button", { name: "Resetuj scenariusz" })).toBeVisible();
+});
+for (const width of [1280, 320])
+  test(`demo notice is visible on public and workspace screens at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const notice = page.getByRole("complementary", { name: "Informacja o demo" });
+    for (const path of ["/", "/#/oferty", "/#/oferty/ai-product-manager"]) {
+      await page.goto(path);
+      await expect(notice).toBeInViewport();
+    }
+    await choose(page, "Anna Kowalska");
+    await page.goto("/#/app/profil");
+    await expect(notice).toBeInViewport();
+    await expect(page.getByText("Zostaw przykładowe dane")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: `artifacts/demo-profile-${width}.png` });
+    await page.goto("/#/oferty");
+    await page.screenshot({ path: `artifacts/demo-listing-${width}.png` });
+  });

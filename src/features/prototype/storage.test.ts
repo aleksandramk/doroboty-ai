@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initialState } from "./model";
 import {
+  adoptSaved,
   MAX_IMPORT_BYTES,
   parseState,
   readState,
@@ -67,5 +68,18 @@ describe("browser persistence and recovery", () => {
     for (const theme of ["dark", "system", "light"]) {
       expect(parseState(JSON.stringify({ ...state, theme }))).toEqual(state);
     }
+  });
+  it("adopts another tab's save but keeps this tab's selected person", () => {
+    const local = { ...initialState(), activePersonId: "candidate-marek" };
+    const other = initialState();
+    other.saved = [{ candidateId: "candidate-marek", jobId: other.jobs[0].id }];
+    const next = adoptSaved(serializeState(other), local);
+    expect(next.saved).toHaveLength(1);
+    expect(next.activePersonId).toBe("candidate-marek");
+    other.people = other.people.filter((x) => x.id !== "candidate-marek");
+    other.applications = [];
+    other.saved = [];
+    expect(adoptSaved(serializeState(other), local).activePersonId).toBe(null);
+    expect(() => adoptSaved("{", local)).toThrow();
   });
 });
