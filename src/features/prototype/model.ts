@@ -104,6 +104,54 @@ export const nextStages: Record<Stage, Stage[]> = {
   withdrawn: [],
   hired: [],
 };
+/** Prepared follow-up questions; snapshotted on send so later edits never rewrite a sent inquiry. */
+export const PROJECT_QUESTIONS = [
+  "Co w tym projekcie zdecydowałeś(-aś) sam(a)?",
+  "Co nie zadziałało i co z tym zrobiłeś(-aś)?",
+  "Jak sprawdziłeś(-aś), że rozwiązanie działa?",
+] as const;
+export const INQUIRY_HOURS = 48;
+export const INQUIRY_STAGES: readonly Stage[] = ["submitted", "reviewed"];
+const inquirySchema = z
+  .object({
+    askedAt: z.iso.datetime(),
+    dueAt: z.iso.datetime(),
+    questions: z.array(z.string().trim().min(1).max(500)).length(PROJECT_QUESTIONS.length),
+    status: z.enum(["pending", "answered", "declined"]),
+    answers: z.array(z.string().trim().min(1).max(4000)).max(PROJECT_QUESTIONS.length),
+    respondedAt: z.iso.datetime().optional(),
+    decision: z
+      .object({
+        kind: z.enum(["invite", "defer"]),
+        reason: z.string().trim().min(1).max(500),
+        at: z.iso.datetime(),
+      })
+      .optional(),
+  })
+  .refine(
+    (q) =>
+      Date.parse(q.dueAt) > Date.parse(q.askedAt) &&
+      (q.status === "answered"
+        ? q.answers.length === q.questions.length
+        : q.answers.length === 0) &&
+      (q.status === "pending") === (q.respondedAt === undefined) &&
+      (q.respondedAt === undefined || Date.parse(q.respondedAt) >= Date.parse(q.askedAt)) &&
+      (q.decision === undefined || Date.parse(q.decision.at) >= Date.parse(q.askedAt)),
+    { message: "Invalid inquiry" },
+  );
+export type Inquiry = z.infer<typeof inquirySchema>;
+export type InquiryView = "none" | "pending" | "expired" | "answered" | "declined" | "decided";
+/** Display state derived at read time; expiry is not stored. */
+export function inquiryView(
+  inquiry: Inquiry | undefined,
+  now = new Date().toISOString(),
+): InquiryView {
+  if (!inquiry) return "none";
+  if (inquiry.decision) return "decided";
+  if (inquiry.status === "pending")
+    return Date.parse(now) > Date.parse(inquiry.dueAt) ? "expired" : "pending";
+  return inquiry.status;
+}
 const applicationSchema = z.object({
   id,
   candidateId: id,
@@ -122,6 +170,7 @@ const applicationSchema = z.object({
     .array(z.object({ stage: z.enum(stages), at: z.iso.datetime(), note: text }))
     .min(1)
     .max(30),
+  inquiry: inquirySchema.optional(),
 });
 const draftSchema = z.object({
   candidateId: id,
@@ -212,6 +261,10 @@ export type Action =
     }
   | { type: "stage"; applicationId: string; stage: Stage; note: string }
   | { type: "withdraw"; applicationId: string }
+  | { type: "inquiry_send"; applicationId: string }
+  | { type: "inquiry_answer"; applicationId: string; answers: string[] }
+  | { type: "inquiry_decline"; applicationId: string }
+  | { type: "inquiry_decision"; applicationId: string; kind: "invite" | "defer"; reason: string }
   | { type: "publish"; job: z.infer<typeof jobSchema> }
   | { type: "company"; name: string; description: string };
 
@@ -335,6 +388,58 @@ export function transition(
     }
     application.stage = stage;
     application.events.push({ stage, at: now, note: action.type === "stage" ? action.note : "" });
+  } else if (action.type.startsWith("inquiry_")) {
+    const application = s.applications.find(
+      (x) => x.id === (action as { applicationId: string }).applicationId,
+    );
+    if (!application) return fail("Nie znaleziono aplikacji.");
+    const inquiry = application.inquiry;
+    if (action.type === "inquiry_send") {
+      const p = employer();
+      if (application.companyId !== p.companyId) fail("Nie znaleziono aplikacji.");
+      if (inquiry) fail("Pytania o projekt zostały już wysłane.");
+      if (!INQUIRY_STAGES.includes(application.stage))
+        fail("Na tym etapie nie można już dopytać o projekt.");
+      application.inquiry = {
+        askedAt: now,
+        dueAt: new Date(Date.parse(now) + INQUIRY_HOURS * 3_600_000).toISOString(),
+        questions: [...PROJECT_QUESTIONS],
+        status: "pending",
+        answers: [],
+      };
+    } else if (action.type === "inquiry_answer" || action.type === "inquiry_decline") {
+      const p = candidate();
+      if (application.candidateId !== p.id) fail("Nie znaleziono aplikacji.");
+      if (!inquiry || inquiry.status !== "pending") fail("Te pytania nie czekają na odpowiedź.");
+      if (Date.parse(now) > Date.parse(inquiry!.dueAt)) fail("Termin na odpowiedź minął.");
+      if (["hired", "rejected", "withdrawn"].includes(application.stage))
+        fail("Proces tej aplikacji jest zakończony.");
+      if (action.type === "inquiry_answer") {
+        const answers = action.answers.map((x) => x.trim());
+        if (answers.length !== inquiry!.questions.length || answers.some((x) => !x))
+          fail("Odpowiedz na wszystkie pytania.");
+        inquiry!.answers = answers;
+        inquiry!.status = "answered";
+      } else inquiry!.status = "declined";
+      inquiry!.respondedAt = now;
+    } else if (action.type === "inquiry_decision") {
+      const p = employer();
+      if (application.companyId !== p.companyId) fail("Nie znaleziono aplikacji.");
+      const view = inquiryView(inquiry, now);
+      if (!["answered", "declined", "expired"].includes(view))
+        fail("Decyzja po dopytaniu nie jest teraz dostępna.");
+      if (!INQUIRY_STAGES.includes(application.stage))
+        fail("Etap tej aplikacji został już zmieniony.");
+      const reason = action.reason.trim();
+      if (!reason) fail("Napisz jednym zdaniem, dlaczego.");
+      inquiry!.decision = { kind: action.kind, reason, at: now };
+      if (action.kind === "invite") {
+        if (application.stage === "submitted")
+          application.events.push({ stage: "reviewed", at: now, note: "" });
+        application.events.push({ stage: "interview_invited", at: now, note: reason });
+        application.stage = "interview_invited";
+      }
+    }
   } else if (action.type === "publish") {
     const p = employer();
     const job = jobSchema.parse(action.job);

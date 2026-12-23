@@ -337,3 +337,126 @@
   border-radius: 10px;
   background: var(--gui-canvas);
 }
+
+/* Project follow-up questions inside the shared record sheet (host extension). */
+.inquiry-heading:focus {
+  outline: 2px solid var(--gui-focus);
+  outline-offset: 3px;
+}
+.record-reading .inquiry-state {
+  font-weight: 600;
+}
+.inquiry-list {
+  margin: 18px 0 0;
+  padding-left: 22px;
+  list-style: decimal;
+}
+.inquiry-list li {
+  min-width: 0;
+  padding-left: 4px;
+  overflow-wrap: anywhere;
+}
+.inquiry-list li + li {
+  margin-top: 16px;
+}
+.inquiry-list strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.record-reading .inquiry-list p {
+  margin-top: 6px;
+}
+.inquiry-preview {
+  margin-top: 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--gui-text);
+  border-radius: 18px;
+  background: var(--gui-canvas, #f4f4f0);
+}
+.record-reading .inquiry-audience {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 2px 10px;
+  border-radius: 18px;
+  background: #ffe0f7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.inquiry-hint {
+  margin-top: 22px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: #ffe0f7;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.inquiry-decision {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #d8d5d1;
+}
+.inquiry-decide {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid #d8d5d1;
+}
+.inquiry-decide h4 {
+  font-size: 22px;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+.inquiry-decide textarea {
+  margin-top: 12px;
+}
+.inquiry-decide .error-message {
+  margin-top: 10px;
+}
+.record-reading .inquiry-deadline {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 12px;
+  border-radius: 18px;
+  background: #ffe0f7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.inquiry-form {
+  margin-top: 22px;
+}
+.inquiry-field + .inquiry-field {
+  margin-top: 20px;
+}
+.inquiry-field label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.inquiry-field textarea {
+  margin-top: 8px;
+}
+.inquiry-field .error-message {
+  margin-top: 8px;
+}
+.inquiry-form > .record-caption {
+  margin-top: 18px;
+}
+.prototype-panel .inquiry-tag {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 2px 12px;
+  border-radius: 18px;
+  background: #ffe0f7;
+  font-size: 13px;
+  line-height: 1.6;
+}
+@media (max-width: 600px) {
+  .record-tabs {
+    gap: 2px;
+  }
+  .record-tabs .record-tab {
+    padding-inline: 10px;
+  }
+}

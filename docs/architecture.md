@@ -14,7 +14,11 @@ Storage uses one versioned localStorage key. Import validates schema/version, un
 
 src/features/prototype owns model/storage/state and page compositions. src/features/jobs retains reusable presentation/filter/description logic; src/components/ui owns Base UI controls. Keep changes small.
 
-LocalStorage is origin-specific. Reload preserves state; another browser/device/port starts separately. No cross-tab live synchronization is provided; close other tabs before editing/importing. Hash links reference records in the receiving browser, not transferred records.
+LocalStorage is origin-specific. Reload preserves state; another browser/device/port starts separately. Open tabs of one browser adopt each other's saves and start every change from the newest one; each keeps its own selected person until reload. For the same record the later save wins. Hash links reference records in the receiving browser, not transferred records.
+
+## Usage analytics
+
+src/features/analytics starts PostHog after the app renders, only when the build has a project token and host. Its privacy filter is the last step before sending. The library is loaded separately; without configuration it is never loaded and no request is made. See FEATURES.md SYS-03 and docs/tasks/posthog-analytics.md.
 
 ## Evidence and distribution
 

@@ -18,6 +18,7 @@ import { BrandMark } from "@/features/public/brand-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { currentPerson } from "./model";
 import { usePrototype } from "./store";
+import { ActionMarker, candidateAwaitsAnswer } from "./project-inquiry";
 import { cn } from "@/lib/utils";
 const navigation = [
   { to: "/oferty", label: "Oferty" },
@@ -30,6 +31,15 @@ export function Notice({ children }: { children: ReactNode }) {
     <div role="status" className="prototype-notice">
       {children}
     </div>
+  );
+}
+/** Persistent disclosure: visitors must not mistake the synthetic scenario for a live job board. */
+function DemoBar() {
+  return (
+    <aside className="demo-bar" aria-label="Informacja o demo">
+      <strong>Demo:</strong> oferty, firmy i osoby są przykładowe. Nie wpisuj prawdziwych danych.{" "}
+      <Link to="/polityka-prywatnosci">Jak działa demo</Link>
+    </aside>
   );
 }
 export function PageTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -69,6 +79,11 @@ const employerNav = [
 export function Shell() {
   const { state, issue, error, clearError } = usePrototype();
   const person = currentPerson(state);
+  const pendingQuestions =
+    person?.role === "candidate"
+      ? state.applications.filter((x) => x.candidateId === person.id && candidateAwaitsAnswer(x))
+          .length
+      : 0;
   const { pathname } = useLocation();
   const workspace = pathname.startsWith("/app") && person;
   const [menuAt, setMenuAt] = useState<string | null>(null);
@@ -168,6 +183,12 @@ export function Shell() {
                 >
                   <Icon className="size-4" />
                   {label}
+                  {to === "/app/aplikacje" && pendingQuestions > 0 && (
+                    <ActionMarker
+                      count={pendingQuestions}
+                      label={`(pytania do odpowiedzi: ${pendingQuestions})`}
+                    />
+                  )}
                 </NavLink>
               ))}
               <NavLink
@@ -187,6 +208,7 @@ export function Shell() {
             </nav>
           </aside>
           <div className="workspace">
+            <DemoBar />
             <div className="topbar">
               <span>
                 {person.role === "candidate"
@@ -204,6 +226,7 @@ export function Shell() {
         </div>
       ) : (
         <>
+          <DemoBar />
           <header className="bg-background/95 shadow-[var(--gui-divider-bottom-shadow)] backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-5 lg:px-8">
               <Link

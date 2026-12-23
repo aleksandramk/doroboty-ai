@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { initialState } from "../../src/features/prototype/model";
+import { initialState, PROJECT_QUESTIONS } from "../../src/features/prototype/model";
 import { STORAGE_KEY } from "../../src/features/prototype/storage";
 import { readFile } from "node:fs/promises";
 async function choose(page: Page, name: string) {
@@ -995,3 +995,311 @@ test("candidate snapshot supports custom CV and long content at desktop and mobi
     record.answer,
   );
 });
+
+async function seed(page: Page, state: ReturnType<typeof initialState>, path: string) {
+  await page.goto("/");
+  await page.evaluate(({ key, raw }) => localStorage.setItem(key, raw), {
+    key: STORAGE_KEY,
+    raw: JSON.stringify(state),
+  });
+  await page.goto(path);
+  await page.reload();
+}
+function pendingInquiry() {
+  const askedAt = new Date(Date.now() - 3_600_000).toISOString();
+  return {
+    askedAt,
+    dueAt: new Date(Date.parse(askedAt) + 48 * 3_600_000).toISOString(),
+    questions: [...PROJECT_QUESTIONS],
+    status: "pending" as const,
+    answers: [],
+  };
+}
+async function expectRecordFits(page: Page) {
+  for (const width of [1280, 950, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(
+      await page.locator(".record-sheet *").evaluateAll((items) =>
+        items
+          .filter((item) => {
+            const box = item.getBoundingClientRect();
+            return box.width > 0 && box.right > innerWidth + 0.5;
+          })
+          .map((item) => `${innerWidth}px: ${item.textContent?.slice(0, 40)}`),
+      ),
+    ).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 1000 });
+}
+
+test("project questions: employer asks, candidate answers, employer invites with a private reason", async ({
+  page,
+}) => {
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci/application-example");
+  await page.getByRole("button", { name: "Dopytaj o projekt", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "Pytania", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "Dopytaj o projekt", exact: true })).toBeFocused();
+  const preview = page.getByRole("group", { name: "Podgląd wiadomości do kandydata" });
+  await expect(preview).toContainText("Zobaczy to kandydat");
+  await expect(preview).toContainText("Rekruter z firmy BrightLabs");
+  for (const question of PROJECT_QUESTIONS) await expect(preview).toContainText(question);
+  await page.getByRole("button", { name: "Wyślij pytania", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pytania o projekt", exact: true })).toBeFocused();
+  await expect(page.locator(".record-stage")).toHaveText("Aplikacja wysłana");
+  await expect(page.locator(".process-timeline")).toContainText("Wysłano pytania o projekt");
+  await expect(page.getByRole("button", { name: "Dopytaj o projekt", exact: true })).toHaveCount(0);
+  await page.goto("/#/app/kandydaci");
+  await expect(page.locator(".inquiry-tag")).toHaveText("Pytania wysłane");
+
+  await choose(page, "Marek Nowak");
+  await expect(
+    page.locator(".prototype-panel", { hasText: "Pytania do odpowiedzi" }),
+  ).toContainText("1");
+  await page.goto("/#/app/aplikacje");
+  await expect(page.locator(".inquiry-tag")).toHaveText("Nowa akcja: Czeka na Twoją odpowiedź");
+  await expect(page.locator(".inquiry-tag .action-marker")).toBeVisible();
+  const nav = page.getByRole("link", { name: "Moje aplikacje (pytania do odpowiedzi: 1)" });
+  await expect(nav).toBeVisible();
+  expect(
+    await nav.locator(".action-marker").evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toBe("rgb(255, 144, 232)");
+  await page.goto("/#/app/aplikacje/application-example");
+  const questionsTab = page.getByRole("tab", { name: "Pytania (nowe)", exact: true });
+  await expect(questionsTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/Odpowiedz do:/)).toBeVisible();
+  const first = page.getByLabel(`1. ${PROJECT_QUESTIONS[0]}`);
+  await first.fill("Sam wybrałem zakres pierwszej automatyzacji.");
+  await page.getByRole("button", { name: "Wyślij odpowiedzi", exact: true }).click();
+  await expect(page.getByLabel(`2. ${PROJECT_QUESTIONS[1]}`)).toBeFocused();
+  await expect(page.locator(".inquiry-form [role='alert']")).toHaveCount(2);
+  await page.getByRole("tab", { name: "Odpowiedź", exact: true }).click();
+  await questionsTab.click();
+  await expect(first).toHaveValue("Sam wybrałem zakres pierwszej automatyzacji.");
+  await page
+    .getByLabel(`2. ${PROJECT_QUESTIONS[1]}`)
+    .fill("Model mylił kategorie, dodałem przegląd.");
+  await page
+    .getByLabel(`3. ${PROJECT_QUESTIONS[2]}`)
+    .fill("Porównałem czas obsługi przez miesiąc.");
+  await page.getByRole("button", { name: "Wyślij odpowiedzi", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Pytania o Twój projekt", exact: true }),
+  ).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "Wysłano odpowiedzi" })).toHaveCount(1);
+  await expect(page.locator(".process-timeline")).toContainText("Wysłano odpowiedzi na pytania");
+  await expect(page.locator(".action-marker")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Panel użytkownika" })
+      .getByRole("link", { name: "Moje aplikacje", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Pytania", exact: true })).toBeVisible();
+
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci");
+  await expect(page.locator(".inquiry-tag")).toHaveText("Nowe odpowiedzi na pytania");
+  await page.goto("/#/app/kandydaci/application-example");
+  const panel = page.getByRole("tabpanel", { name: "Pytania (nowe)", exact: true });
+  await expect(panel).toContainText("Porównałem czas obsługi przez miesiąc.");
+  await expect(panel.locator(".inquiry-hint")).toContainText("Wskazówka:");
+  await page.getByRole("button", { name: "Zaproś na rozmowę", exact: true }).click();
+  await expect(page.getByLabel("Twoja decyzja: dlaczego?")).toBeFocused();
+  await expect(page.locator(".record-stage")).toHaveText("Aplikacja wysłana");
+  const reason = "Konkretnie opisuje własną decyzję i pomiar.";
+  await page.getByLabel("Twoja decyzja: dlaczego?").fill(reason);
+  await page.getByRole("button", { name: "Zaproś na rozmowę", exact: true }).click();
+  await expect(page.locator(".record-stage")).toHaveText("Zaproszenie na rozmowę");
+  await expect(page.locator(".record-stage")).toBeFocused();
+  await expect(page.locator(".process-timeline li").last()).toContainText(reason);
+  await expect(page.locator(".inquiry-decision")).toContainText(reason);
+  const accessibility = await new AxeBuilder({ page }).include(".recruiting-record").analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  await choose(page, "Marek Nowak");
+  await page.goto("/#/app/aplikacje/application-example");
+  await expect(page.locator(".record-stage")).toHaveText("Zaproszenie na rozmowę");
+  await page.getByRole("tab", { name: "Pytania", exact: true }).click();
+  await expect(page.locator("main")).not.toContainText(reason);
+  await expect(page.locator("main")).not.toContainText("Wskazówka");
+});
+
+test("project questions: decline is explicit, deferral keeps the stage and stays private", async ({
+  page,
+}) => {
+  const state = initialState();
+  state.activePersonId = "candidate-marek";
+  state.applications[0].inquiry = pendingInquiry();
+  await seed(page, state, "/#/app/aplikacje/application-example");
+  const decline = page.getByRole("button", { name: "Odmów odpowiedzi", exact: true });
+  await decline.click();
+  await expect(page.getByRole("button", { name: "Potwierdź odmowę", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Anuluj", exact: true }).click();
+  await expect(decline).toBeFocused();
+  await decline.click();
+  await page.getByRole("button", { name: "Potwierdź odmowę", exact: true }).click();
+  await expect(page.getByText(/Odmówiono odpowiedzi:/)).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci");
+  await expect(page.locator(".inquiry-tag")).toHaveText("Odmowa odpowiedzi na pytania");
+  await page.goto("/#/app/kandydaci/application-example");
+  await expect(page.getByText(/Kandydat odmówił odpowiedzi na pytania/)).toBeVisible();
+  const reason = "Wrócę po rozmowach z innymi kandydatami.";
+  await page.getByLabel("Twoja decyzja: dlaczego?").fill(reason);
+  await page.getByRole("button", { name: "Odłóż", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pytania o projekt", exact: true })).toBeFocused();
+  await expect(page.locator(".record-stage")).toHaveText("Aplikacja wysłana");
+  await expect(page.locator(".process-timeline")).toContainText("Odłożono po dopytaniu");
+  await expect(page.locator(".process-timeline")).toContainText(reason);
+  await expect(page.getByRole("button", { name: "W przeglądzie", exact: true })).toBeVisible();
+
+  await choose(page, "Marek Nowak");
+  await page.goto("/#/app/aplikacje/application-example");
+  await expect(page.locator("main")).not.toContainText(reason);
+  await expect(page.locator("main")).not.toContainText("Odłożono");
+});
+
+test("project questions: expired deadline differs from decline and long questions fit narrow screens", async ({
+  page,
+}) => {
+  const expired = initialState();
+  expired.activePersonId = "employer-brightlabs";
+  expired.applications[0].inquiry = {
+    ...pendingInquiry(),
+    askedAt: "2026-11-02T10:00:00.000Z",
+    dueAt: "2026-11-04T10:00:00.000Z",
+  };
+  await seed(page, expired, "/#/app/kandydaci/application-example");
+  await expect(page.getByText("Kandydat nie odpowiedział w terminie.")).toBeVisible();
+  await expect(page.getByText(/odmówił/)).toHaveCount(0);
+  await page.goto("/#/app/kandydaci");
+  await expect(page.locator(".inquiry-tag")).toHaveText("Brak odpowiedzi w terminie");
+
+  const pending = initialState();
+  pending.activePersonId = "candidate-marek";
+  pending.applications[0].jobTitle =
+    "Starszy lider rozwoju produktów i automatyzacji z wykorzystaniem sztucznej inteligencji";
+  pending.applications[0].inquiry = pendingInquiry();
+  await seed(page, pending, "/#/app/aplikacje/application-example");
+  await page.getByLabel(`1. ${PROJECT_QUESTIONS[0]}`).fill("DługaOdpowiedźBezSpacji".repeat(30));
+  await expectRecordFits(page);
+  const accessibility = await new AxeBuilder({ page }).include(".recruiting-record").analyze();
+  expect(accessibility.violations).toEqual([]);
+
+  const undecided = initialState();
+  undecided.activePersonId = "employer-brightlabs";
+  undecided.applications[0].inquiry = {
+    ...pendingInquiry(),
+    status: "declined",
+    respondedAt: new Date().toISOString(),
+  };
+  await seed(page, undecided, "/#/app/kandydaci/application-example");
+  await expect(page.getByRole("tab", { name: "Pytania (nowe)", exact: true })).toBeVisible();
+  await expectRecordFits(page);
+
+  const later = initialState();
+  later.activePersonId = "employer-brightlabs";
+  const record = later.applications[0];
+  record.stage = "interview_invited";
+  record.events.push(
+    { stage: "reviewed", at: "2026-11-02T10:00:00.000Z", note: "" },
+    { stage: "interview_invited", at: "2026-11-02T11:00:00.000Z", note: "" },
+  );
+  await seed(page, later, "/#/app/kandydaci/application-example");
+  await expect(page.getByRole("button", { name: "Dopytaj o projekt", exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Pytania", exact: true }).click();
+  await expect(page.getByRole("tabpanel", { name: "Pytania", exact: true })).toContainText(
+    "tylko przed zaproszeniem na rozmowę",
+  );
+  await expect(page.getByRole("button", { name: "Wyślij pytania", exact: true })).toHaveCount(0);
+  later.activePersonId = "candidate-marek";
+  await seed(page, later, "/#/app/aplikacje/application-example");
+  await expect(page.getByRole("tab", { name: /Pytania/ })).toHaveCount(0);
+});
+
+test("two open tabs keep each other's changes and their own person", async ({ page, context }) => {
+  await choose(page, "Karolina Wiśniewska");
+  const candidate = await context.newPage();
+  await candidate.goto("/#/oferty");
+  await application(candidate);
+  await expect(candidate).toHaveURL(/#\/app\/aplikacje/);
+  await page.goto("/#/app/kandydaci");
+  await expect(page.getByRole("link", { name: "Anna Kowalska" })).toBeVisible();
+  await expect(page.locator(".workspace-label")).toContainText("Karolina Wiśniewska");
+  await page.goto("/#/app/organizacja");
+  await page.getByLabel("Nazwa").first().fill("BrightLabs Demo");
+  await page.getByRole("button", { name: /Zapisz/ }).click();
+  await candidate.goto("/#/oferty/staff-ai-engineer");
+  await candidate
+    .getByRole("button", { name: /Zapisz ofertę/ })
+    .first()
+    .click();
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), STORAGE_KEY);
+  expect(saved.saved).toHaveLength(1);
+  expect(saved.applications).toHaveLength(2);
+  expect(saved.companies.map((x: { name: string }) => x.name)).toContain("BrightLabs Demo");
+});
+test("an unreadable save written by another tab is never overwritten", async ({ page }) => {
+  await choose(page, "Anna Kowalska");
+  await page.evaluate((key) => localStorage.setItem(key, '{"version":999}'), STORAGE_KEY);
+  await page.goto("/#/oferty/ai-product-manager");
+  await page
+    .getByRole("button", { name: /Zapisz ofertę/ })
+    .first()
+    .click();
+  await expect(page.getByText("nie zostaną nadpisane")).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY)).toBe(
+    '{"version":999}',
+  );
+});
+test("a render failure shows recovery instead of a blank page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await choose(page, "Anna Kowalska");
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("probe") !== "off")
+      Date.prototype.getFullYear = () => {
+        throw new Error("probe");
+      };
+  });
+  await page.goto("/#/oferty");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Coś poszło nie tak" })).toBeVisible();
+  await page.screenshot({ path: "artifacts/crash-mobile.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations).toEqual([]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Pobierz dane" }).click();
+  expect((await download).suggestedFilename()).toBe("doroboty-zapis-do-odzyskania.txt");
+  await page.evaluate(() => sessionStorage.setItem("probe", "off"));
+  await page.getByRole("link", { name: "Ustawienia danych" }).click();
+  await expect(page.getByRole("button", { name: "Resetuj scenariusz" })).toBeVisible();
+});
+for (const width of [1280, 320])
+  test(`demo notice is visible on public and workspace screens at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const notice = page.getByRole("complementary", { name: "Informacja o demo" });
+    for (const path of ["/", "/#/oferty", "/#/oferty/ai-product-manager"]) {
+      await page.goto(path);
+      await expect(notice).toBeInViewport();
+    }
+    await choose(page, "Anna Kowalska");
+    await page.goto("/#/app/profil");
+    await expect(notice).toBeInViewport();
+    await expect(page.getByText("Zostaw przykładowe dane")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: `artifacts/demo-profile-${width}.png` });
+    await page.goto("/#/oferty");
+    await page.screenshot({ path: `artifacts/demo-listing-${width}.png` });
+  });

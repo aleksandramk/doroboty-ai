@@ -2,6 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApplicationRecord } from "./application-record";
 import type { Application } from "./model";
+import {
+  CandidateQuestionsPanel,
+  QUESTIONS_TAB,
+  candidateAwaitsAnswer,
+  inquiryHistory,
+  questionsTabLabel,
+} from "./project-inquiry";
 import { usePrototype } from "./store";
 
 export function CandidateApplication({ application }: { application: Application }) {
@@ -12,7 +19,12 @@ export function CandidateApplication({ application }: { application: Application
   const triggerRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<"status" | "trigger" | "confirm" | null>(null);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const [tab, setTab] = useState(() =>
+    candidateAwaitsAnswer(application) ? QUESTIONS_TAB : "answer",
+  );
   const company = state.companies.find((item) => item.id === application.companyId);
+  const companyName = company?.name ?? "";
   const terminal = ["withdrawn", "rejected", "hired"].includes(application.stage);
 
   useLayoutEffect(() => {
@@ -25,9 +37,30 @@ export function CandidateApplication({ application }: { application: Application
     <>
       <ApplicationRecord
         application={application}
-        companyName={company?.name ?? ""}
+        companyName={companyName}
         audience="candidate"
         history={application.events.map(({ stage, at }) => ({ stage, at }))}
+        extraHistory={inquiryHistory(application, "candidate")}
+        tab={tab}
+        onTabChange={setTab}
+        extraSections={
+          application.inquiry
+            ? [
+                {
+                  value: QUESTIONS_TAB,
+                  label: questionsTabLabel(application, "candidate"),
+                  content: (
+                    <CandidateQuestionsPanel
+                      application={application}
+                      companyName={companyName}
+                      answers={answers}
+                      onAnswersChange={setAnswers}
+                    />
+                  ),
+                },
+              ]
+            : []
+        }
         statusRef={statusRef}
         footer={
           terminal ? (

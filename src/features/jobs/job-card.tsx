@@ -13,13 +13,13 @@ export function JobCard({ job, saved }: { job: JobWithCompany; saved?: boolean }
       <CompanyLogo company={job.company} />
       <div className="pp-job-main">
         <div className="pp-job-topline">
-          <Link className="pp-job-company" to={`/firmy/${job.company.slug}`}>
+          <Link className="pp-job-company ph-sensitive" to={`/firmy/${job.company.slug}`}>
             {job.company.name}
           </Link>
           <span className="pp-separator">/</span>
           <span className="pp-job-category">{categoryLabels[job.category]}</span>
         </div>
-        <h3 className="pp-job-title">
+        <h3 className="pp-job-title ph-sensitive">
           <Link to={`/oferty/${job.slug}`}>{job.title}</Link>
         </h3>
         <div className="pp-job-facts">

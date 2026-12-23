@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { initialState, transition, stateSchema, type State } from "./model";
+import {
+  initialState,
+  inquiryView,
+  PROJECT_QUESTIONS,
+  stateSchema,
+  transition,
+  type State,
+} from "./model";
 const time = "2026-11-03T10:00:00.000Z";
 function as(state: State, id: string) {
   return transition(state, { type: "select_person", id });
@@ -137,5 +144,156 @@ describe("coherent browser scenario", () => {
     expect(() =>
       transition(state, { type: "publish", job: { ...updated, salaryMin: 500, salaryMax: 1 } }),
     ).toThrow();
+  });
+});
+
+describe("project follow-up questions", () => {
+  const later = "2026-11-03T12:00:00.000Z";
+  const afterDeadline = "2026-11-05T10:00:01.000Z";
+  const id = "application-anna";
+  const answers = [
+    "Sama wybrałam zakres.",
+    "Pierwszy model mylił kategorie.",
+    "Porównałam czas obsługi.",
+  ];
+  function asked() {
+    return transition(
+      as(submitted(), "employer-brightlabs"),
+      { type: "inquiry_send", applicationId: id },
+      time,
+    );
+  }
+  it("sends the fixed questions once, with a 48 hour deadline and no stage change", () => {
+    const s = asked();
+    const app = s.applications.at(-1)!;
+    expect(app.inquiry).toMatchObject({
+      questions: [...PROJECT_QUESTIONS],
+      status: "pending",
+      dueAt: "2026-11-05T10:00:00.000Z",
+    });
+    expect(app.stage).toBe("submitted");
+    expect(app.events).toHaveLength(1);
+    expect(() => transition(s, { type: "inquiry_send", applicationId: id }, time)).toThrow(
+      "już wysłane",
+    );
+    expect(() =>
+      transition(
+        as(submitted(), "employer-northstar"),
+        { type: "inquiry_send", applicationId: id },
+        time,
+      ),
+    ).toThrow();
+    expect(() =>
+      transition(
+        as(submitted(), "candidate-anna"),
+        { type: "inquiry_send", applicationId: id },
+        time,
+      ),
+    ).toThrow();
+  });
+  it("is only offered before the interview stage", () => {
+    let s = as(submitted(), "employer-brightlabs");
+    for (const stage of ["reviewed", "interview_invited"] as const)
+      s = transition(s, { type: "stage", applicationId: id, stage, note: "" }, time);
+    expect(() => transition(s, { type: "inquiry_send", applicationId: id }, time)).toThrow(
+      "Na tym etapie",
+    );
+  });
+  it("lets only the candidate answer every question before the deadline", () => {
+    const s = as(asked(), "candidate-anna");
+    expect(() =>
+      transition(s, { type: "inquiry_answer", applicationId: id, answers: ["a", " ", "c"] }, later),
+    ).toThrow("wszystkie");
+    expect(() =>
+      transition(s, { type: "inquiry_answer", applicationId: id, answers }, afterDeadline),
+    ).toThrow("Termin");
+    expect(() =>
+      transition(
+        as(asked(), "candidate-marek"),
+        { type: "inquiry_answer", applicationId: id, answers },
+        later,
+      ),
+    ).toThrow();
+    const answered = transition(s, { type: "inquiry_answer", applicationId: id, answers }, later);
+    expect(answered.applications.at(-1)!.inquiry).toMatchObject({
+      status: "answered",
+      answers,
+      respondedAt: later,
+    });
+    expect(() =>
+      transition(answered, { type: "inquiry_decline", applicationId: id }, later),
+    ).toThrow("nie czekają");
+  });
+  it("records a decline as a decline and expiry only as a derived view", () => {
+    const pending = asked().applications.at(-1)!.inquiry;
+    expect(inquiryView(pending, later)).toBe("pending");
+    expect(inquiryView(pending, afterDeadline)).toBe("expired");
+    const declined = transition(
+      as(asked(), "candidate-anna"),
+      { type: "inquiry_decline", applicationId: id },
+      later,
+    );
+    expect(declined.applications.at(-1)!.inquiry).toMatchObject({
+      status: "declined",
+      answers: [],
+    });
+    expect(inquiryView(declined.applications.at(-1)!.inquiry, later)).toBe("declined");
+  });
+  it("invites through the existing stage history with the reason as the employer note", () => {
+    let s = transition(
+      as(asked(), "candidate-anna"),
+      { type: "inquiry_answer", applicationId: id, answers },
+      later,
+    );
+    s = as(s, "employer-brightlabs");
+    expect(() =>
+      transition(
+        s,
+        { type: "inquiry_decision", applicationId: id, kind: "invite", reason: "  " },
+        later,
+      ),
+    ).toThrow("dlaczego");
+    s = transition(
+      s,
+      { type: "inquiry_decision", applicationId: id, kind: "invite", reason: "Konkretne decyzje." },
+      later,
+    );
+    const app = s.applications.at(-1)!;
+    expect(app.stage).toBe("interview_invited");
+    expect(app.events.map((e) => e.stage)).toEqual(["submitted", "reviewed", "interview_invited"]);
+    expect(app.events.at(-1)!.note).toBe("Konkretne decyzje.");
+    expect(app.inquiry?.decision).toEqual({
+      kind: "invite",
+      reason: "Konkretne decyzje.",
+      at: later,
+    });
+    expect(() =>
+      transition(
+        s,
+        { type: "inquiry_decision", applicationId: id, kind: "defer", reason: "Jeszcze raz." },
+        later,
+      ),
+    ).toThrow();
+  });
+  it("defers without changing the stage and requires a response or expiry first", () => {
+    const s = as(asked(), "employer-brightlabs");
+    const decision = {
+      type: "inquiry_decision" as const,
+      applicationId: id,
+      kind: "defer" as const,
+      reason: "Ogólne odpowiedzi.",
+    };
+    expect(() => transition(s, decision, later)).toThrow("nie jest teraz dostępna");
+    const deferred = transition(s, decision, afterDeadline);
+    const app = deferred.applications.at(-1)!;
+    expect(app.stage).toBe("submitted");
+    expect(app.events).toHaveLength(1);
+    expect(inquiryView(app.inquiry, afterDeadline)).toBe("decided");
+  });
+  it("keeps saves without an inquiry valid and rejects inconsistent inquiries on import", () => {
+    expect(stateSchema.safeParse(initialState()).success).toBe(true);
+    const broken = asked();
+    broken.applications.at(-1)!.inquiry!.status = "answered";
+    expect(stateSchema.safeParse(broken).success).toBe(false);
   });
 });
